@@ -1,0 +1,25 @@
+{
+  "timestamp": "2026-12-27T17:20:03.465Z",
+  "total": 1,
+  "passed": 1,
+  "passRate": 100,
+  "avgLatencyMs": 5009,
+  "totalEstimatedCostUsd": 0.00047,
+  "rows": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "passed": true,
+      "violations": [],
+      "toolCalls": 1,
+      "toolsUsed": [
+        "search_restaurants"
+      ],
+      "latencyMs": 5009,
+      "inputTokens": 2341,
+      "outputTokens": 192,
+      "estimatedCostUsd": 0.000466,
+      "replyPreview": "I found two great options that fit your criteria (vegetarian, no peanuts, under ₹300, spice level 3, arriving in under 3"
+    }
+  ]
+}
