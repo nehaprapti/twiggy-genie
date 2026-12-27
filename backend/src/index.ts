@@ -26,19 +26,47 @@ const allowedOrigins = [
     : []),
 ];
 
+// Resolve built frontend (single-service production deployment on Render)
+const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
+const frontendIndexPath = path.join(frontendDistPath, 'index.html');
+const hasBuiltFrontend =
+  fs.existsSync(frontendDistPath) && fs.existsSync(frontendIndexPath);
+
+// Serve static frontend assets BEFORE CORS middleware so CSS/JS/images always serve with proper MIME types
+if (hasBuiltFrontend) {
+  app.use(express.static(frontendDistPath));
+}
+
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      const normalizedOrigin = origin ? origin.replace(/\/$/, '') : '';
-      if (!origin || allowedOrigins.includes(normalizedOrigin) || !isProd) {
-        callback(null, true);
-      } else {
-        callback(new Error(`CORS blocked for origin: ${origin}`));
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    const normalizedOrigin = origin ? origin.replace(/\/$/, '') : '';
+    const forwardedHost = req.headers['x-forwarded-host'];
+    const reqHost = Array.isArray(forwardedHost)
+      ? forwardedHost[0]
+      : forwardedHost || req.headers.host || '';
+
+    let isSameOrigin = false;
+    if (origin && reqHost) {
+      try {
+        isSameOrigin = new URL(origin).host === reqHost;
+      } catch {
+        isSameOrigin = false;
       }
-    },
-    credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'Mcp-Session-Id', 'Accept'],
-    exposedHeaders: ['Mcp-Session-Id'],
+    }
+
+    const isAllowed =
+      !origin ||
+      !isProd ||
+      isSameOrigin ||
+      allowedOrigins.includes(normalizedOrigin);
+
+    callback(null, {
+      origin: isAllowed ? true : false,
+      credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'Mcp-Session-Id', 'Accept'],
+      exposedHeaders: ['Mcp-Session-Id'],
+    });
   })
 );
 
@@ -57,20 +85,17 @@ app.use('/api', chatRouter);
 // Remote authenticated MCP server (Streamable HTTP)
 app.use('/mcp', mcpRouter);
 
-// Serve built frontend (single-service production deployment on Render)
-const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
-const frontendIndexPath = path.join(frontendDistPath, 'index.html');
-
-if (fs.existsSync(frontendDistPath) && fs.existsSync(frontendIndexPath)) {
-  app.use(express.static(frontendDistPath));
-
-  // SPA fallback placed AFTER /health, /api, and /mcp so API/MCP routes are never intercepted
+// SPA fallback placed AFTER /health, /api, /mcp, and static assets
+// Never serve index.html for missing /assets/* or files with extensions (prevents text/html MIME errors)
+if (hasBuiltFrontend) {
   app.use((req, res, next) => {
     if (
       req.method === 'GET' &&
       !req.path.startsWith('/api') &&
       !req.path.startsWith('/mcp') &&
-      req.path !== '/health'
+      !req.path.startsWith('/assets/') &&
+      req.path !== '/health' &&
+      !path.extname(req.path)
     ) {
       res.sendFile(frontendIndexPath);
       return;
